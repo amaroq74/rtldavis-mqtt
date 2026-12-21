@@ -4,6 +4,7 @@ import signal
 import sys
 import threading
 import time
+import tomllib
 from pathlib import Path
 
 import pytest
@@ -191,7 +192,8 @@ def test_version_flag(capsys):
     with pytest.raises(SystemExit) as exc:
         main(["--version"])
     assert exc.value.code == 0
-    assert "0.1.0" in capsys.readouterr().out
+    pyproject = tomllib.loads((HERE.parent / "pyproject.toml").read_text())
+    assert capsys.readouterr().out.strip() == pyproject["project"]["version"]
 
 
 def test_bad_config_exits_nonzero(monkeypatch, capsys):
