@@ -8,7 +8,7 @@ from .config import Config
 FIELDS: dict[str, tuple[str, str | None, str | None, str | None]] = {
     "battery_low": ("Battery", "battery", None, None),
     "wind_speed_mph": ("Wind speed", "wind_speed", "mph", "measurement"),
-    "wind_dir": ("Wind direction", None, "°", "measurement"),
+    "wind_dir": ("Wind direction", "wind_direction", "°", "measurement_angle"),
     "wind_gust_mph": ("Wind gust", "wind_speed", "mph", "measurement"),
     "temperature_f": ("Temperature", "temperature", "°F", "measurement"),
     "humidity": ("Humidity", "humidity", "%", "measurement"),

@@ -40,17 +40,22 @@ class Runner:
     ) -> None:
         self._cfg = cfg
         self._publisher = publisher
-        self._stop = threading.Event()
-        self._sleep = sleep or self._stop.wait
+        # A plain flag: the signal handler must not take locks (Event.set does).
+        self.stopping = False
+        self._sleep = sleep or self._interruptible_sleep
         self._child: subprocess.Popen | None = None
         self._online = False
 
     def request_stop(self) -> None:
-        self._stop.set()
+        self.stopping = True
+
+    def _interruptible_sleep(self, seconds: float) -> None:
+        end = time.monotonic() + seconds
+        while not self.stopping and (remaining := end - time.monotonic()) > 0:
+            time.sleep(min(_POLL_S, remaining))
 
     def _on_signal(self, signum, frame) -> None:
-        _LOGGER.info("Received signal %s, stopping", signum)
-        self.request_stop()
+        self.stopping = True
 
     def _set_online(self, online: bool) -> None:
         if online != self._online:
@@ -62,7 +67,12 @@ class Runner:
         argv = rtldavis_argv(self._cfg)
         _LOGGER.info("Starting %s", " ".join(argv))
         self._child = subprocess.Popen(
-            argv, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1
+            argv,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+            errors="replace",
+            bufsize=1,
         )
         lines: queue.Queue = queue.Queue()
         threading.Thread(
@@ -72,7 +82,7 @@ class Runner:
         got_packet = False
         last_packet = time.monotonic()
         try:
-            while not self._stop.is_set():
+            while not self.stopping:
                 timeout = (
                     self._cfg.watchdog_data_s
                     if got_packet
@@ -88,7 +98,11 @@ class Runner:
                 except queue.Empty:
                     continue
                 if line is _EOF:
-                    _LOGGER.warning("rtldavis exited with code %s", self._child.wait())
+                    try:
+                        code = self._child.wait(timeout=5)
+                    except subprocess.TimeoutExpired:
+                        code = "still running"
+                    _LOGGER.warning("rtldavis output ended (exit code: %s)", code)
                     break
                 packet = parse_line(line)
                 if packet is None:
@@ -116,7 +130,8 @@ class Runner:
         child, self._child = self._child, None
         if child is None or child.poll() is not None:
             return
-        child.terminate()
+        # rtldavis handles SIGINT (closes the dongle cleanly), not SIGTERM.
+        child.send_signal(signal.SIGINT)
         try:
             child.wait(timeout=5)
         except subprocess.TimeoutExpired:
@@ -131,11 +146,11 @@ class Runner:
         try:
             self._publisher.start()
             backoff = BACKOFF_START_S
-            while not self._stop.is_set():
+            while not self.stopping:
                 if self._run_child():
                     backoff = BACKOFF_START_S
                 self._set_online(False)
-                if self._stop.is_set():
+                if self.stopping:
                     break
                 _LOGGER.info("Restarting rtldavis in %d s", backoff)
                 self._sleep(backoff)

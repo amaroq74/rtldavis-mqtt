@@ -75,6 +75,7 @@ def test_region_case_insensitive():
         ("RTLDAVIS_STATION", "foo"),
         ("MQTT_TLS", "maybe"),
         ("WATCHDOG_DATA_S", "-1"),
+        ("LOG_LEVEL", "verbose"),
     ],
 )
 def test_bad_values_name_the_variable(name, value):
@@ -97,3 +98,7 @@ def test_bool_false(value):
 def test_empty_credentials_are_none():
     cfg = load_config({"MQTT_USERNAME": "", "MQTT_PASSWORD": ""})
     assert cfg.mqtt_username is None and cfg.mqtt_password is None
+
+
+def test_log_level_case_insensitive():
+    assert load_config({"LOG_LEVEL": "debug"}).log_level == "DEBUG"

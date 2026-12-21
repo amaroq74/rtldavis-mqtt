@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from .decoder import STATIONS
 
 REGIONS = ("US", "EU", "NZ")
+LOG_LEVELS = ("DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL")
 _TRUE = {"1", "true", "yes", "on"}
 _FALSE = {"0", "false", "no", "off"}
 
@@ -129,7 +130,7 @@ def load_config(environ: Mapping[str, str]) -> Config:
         ha_discovery_prefix=_str(environ, "HA_DISCOVERY_PREFIX", d.ha_discovery_prefix),
         watchdog_sync_s=_positive_float(environ, "WATCHDOG_SYNC_S", d.watchdog_sync_s),
         watchdog_data_s=_positive_float(environ, "WATCHDOG_DATA_S", d.watchdog_data_s),
-        log_level=_str(environ, "LOG_LEVEL", d.log_level).upper(),
+        log_level=_choice(environ, "LOG_LEVEL", d.log_level, LOG_LEVELS, upper=True),
     )
 
 

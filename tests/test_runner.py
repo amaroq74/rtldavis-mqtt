@@ -48,7 +48,16 @@ def fake_bin(tmp_path):
 
 @pytest.fixture
 def env(fake_bin, monkeypatch, tmp_path):
-    for key in ("FAKE_LOG", "FAKE_STDERR", "FAKE_DELAY", "FAKE_HANG_S", "FAKE_EXIT"):
+    for key in (
+        "FAKE_LOG",
+        "FAKE_STDERR",
+        "FAKE_DELAY",
+        "FAKE_HANG_S",
+        "FAKE_EXIT",
+        "FAKE_RAW_HEX",
+        "FAKE_CLOSE_STDOUT",
+        "FAKE_SIGINT_FILE",
+    ):
         monkeypatch.delenv(key, raising=False)
     monkeypatch.setenv("FAKE_PIDFILE", str(tmp_path / "pids"))
     return {"RTLDAVIS_BIN": fake_bin, "WATCHDOG_SYNC_S": "5", "WATCHDOG_DATA_S": "5"}
@@ -212,3 +221,57 @@ def test_bad_packet_is_logged_and_skipped(env, monkeypatch, tmp_path, caplog):
         assert runner.run() == 0
     assert len(pub.readings) == 1
     assert any("boom" in (r.exc_text or "") or r.exc_info for r in caplog.records)
+
+
+def test_invalid_utf8_output_does_not_stop_reading(env, monkeypatch, tmp_path):
+    log = tmp_path / "one.log"
+    log.write_text(PACKET)
+    monkeypatch.setenv("FAKE_RAW_HEX", "ff fe 80 0a".replace(" ", ""))
+    monkeypatch.setenv("FAKE_LOG", str(log))
+    monkeypatch.setenv("FAKE_EXIT", "1")
+    pub = FakePublisher()
+    runner = Runner(load_config(env | {"WATCHDOG_DATA_S": "60"}), pub)
+    _, runner._sleep = _stop_after(runner, 1)
+    start = time.monotonic()
+    runner.run()
+    # EOF (child exit) must still be seen promptly, not via the 60 s watchdog
+    assert time.monotonic() - start < 10
+    assert len(pub.readings) == 1
+
+
+def test_child_closing_stdout_but_running_is_killed(env, monkeypatch, tmp_path):
+    monkeypatch.setenv("FAKE_CLOSE_STDOUT", "1")
+    monkeypatch.setenv("FAKE_HANG_S", "999")
+    pub = FakePublisher()
+    runner = Runner(load_config(env | {"WATCHDOG_SYNC_S": "60"}), pub)
+    _, runner._sleep = _stop_after(runner, 1)
+    start = time.monotonic()
+    runner.run()
+    assert time.monotonic() - start < 15
+    assert not any(_alive(p) for p in _pids(tmp_path))
+
+
+def test_child_is_stopped_with_sigint_first(env, monkeypatch, tmp_path):
+    marker = tmp_path / "sigint"
+    monkeypatch.setenv("FAKE_SIGINT_FILE", str(marker))
+    monkeypatch.setenv("FAKE_HANG_S", "999")
+    pub = FakePublisher()
+    runner = Runner(load_config(env | {"WATCHDOG_SYNC_S": "1"}), pub)
+    _, runner._sleep = _stop_after(runner, 1)
+    runner.run()
+    assert marker.read_text() == "SIGINT"
+
+
+def test_default_sleep_is_interrupted_by_stop(env):
+    runner = Runner(load_config(env), FakePublisher())
+    threading.Timer(0.5, runner.request_stop).start()
+    start = time.monotonic()
+    runner._sleep(30)
+    assert time.monotonic() - start < 3
+
+
+def test_signal_handler_only_sets_a_flag(env):
+    """The handler must not take locks (it can interrupt the main thread mid-wait)."""
+    runner = Runner(load_config(env), FakePublisher())
+    runner._on_signal(signal.SIGTERM, None)
+    assert runner.stopping

@@ -61,7 +61,7 @@ def test_units_table():
     assert sensor("humidity") == ("humidity", "%", "measurement")
     assert sensor("wind_speed_mph") == ("wind_speed", "mph", "measurement")
     assert sensor("wind_gust_mph") == ("wind_speed", "mph", "measurement")
-    assert sensor("wind_dir") == (None, "°", "measurement")
+    assert sensor("wind_dir") == ("wind_direction", "°", "measurement_angle")
     assert sensor("rain_rate_mmph") == (
         "precipitation_intensity",
         "mm/h",
