@@ -1,0 +1,29 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "rtldavis-mqtt"
+version = "0.1.0"
+description = "Davis weather station (ISS) SDR receiver -> MQTT, wrapping rtldavis"
+readme = "README.md"
+license = "GPL-3.0-only"
+requires-python = ">=3.14"
+dependencies = ["paho-mqtt>=2.1,<3"]
+
+[project.optional-dependencies]
+dev = ["pytest", "ruff"]
+
+[project.scripts]
+rtldavis-mqtt = "rtldavis_mqtt.runner:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/rtldavis_mqtt"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src", "tests"]
+
+[tool.ruff]
+target-version = "py314"
+extend-exclude = ["docs"]
