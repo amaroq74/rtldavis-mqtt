@@ -93,3 +93,9 @@ def test_rejects_wrong_length():
 def test_rejects_unknown_station():
     with pytest.raises(ValueError):
         decode_packet(_pkt(0x82), station="foo")
+
+
+def test_rain_zero_ticks_does_not_raise():
+    fields = decode_packet(bytes.fromhex("5200000000000000")).fields
+    assert fields["rain_rate_mmph"] == 0
+    assert fields["rain_interval_s"] == 0

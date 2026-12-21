@@ -2,6 +2,7 @@
 
 import json
 import logging
+import threading
 
 import paho.mqtt.client as mqtt
 
@@ -20,7 +21,7 @@ class Publisher:
         )
         self._availability_topic = f"{cfg.mqtt_prefix}/availability"
         self._online = False
-        self._discovered: set[int] = set()
+        self._lock = threading.Lock()  # paho's network thread vs. the main thread
 
     def start(self) -> None:
         cfg, client = self._cfg, self._client
@@ -41,8 +42,14 @@ class Publisher:
             self._cfg.mqtt_port,
             reason_code,
         )
-        # The broker may have published our LWT while we were away; restate.
-        self._publish_availability()
+        # The broker may have published our LWT, or lost retained messages,
+        # while we were away: restate availability and discovery.
+        with self._lock:
+            self._publish_availability()
+        if self._cfg.ha_discovery:
+            for channel in self._cfg.rtldavis_transmitters:
+                for topic, payload in discovery_messages(self._cfg, channel - 1):
+                    self._client.publish(topic, payload, qos=1, retain=True)
 
     def _publish_availability(self) -> None:
         self._client.publish(
@@ -53,8 +60,9 @@ class Publisher:
         )
 
     def set_available(self, online: bool) -> None:
-        self._online = online
-        self._publish_availability()
+        with self._lock:
+            self._online = online
+            self._publish_availability()
 
     def _publish(self, topic: str, payload: str, retain: bool = False) -> None:
         info = self._client.publish(topic, payload, qos=0, retain=retain)
@@ -63,10 +71,6 @@ class Publisher:
 
     def publish_reading(self, reading: Reading) -> None:
         tid = reading.transmitter_id
-        if self._cfg.ha_discovery and tid not in self._discovered:
-            for topic, payload in discovery_messages(self._cfg, tid):
-                self._publish(topic, payload, retain=True)
-            self._discovered.add(tid)
         base = f"{self._cfg.mqtt_prefix}/{tid}"
         for field, value in reading.fields.items():
             self._publish(f"{base}/{field}", str(value))

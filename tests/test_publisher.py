@@ -1,4 +1,6 @@
 import json
+import threading
+import time
 
 from fakes import FakeClient
 
@@ -96,14 +98,48 @@ def test_discovery_off_by_default():
     assert not any(t.startswith("homeassistant/") for t in client.topics())
 
 
-def test_discovery_published_once_per_transmitter():
+def test_discovery_sent_on_connect_for_configured_transmitters():
+    _pub, client = _publisher({"HA_DISCOVERY": "true", "RTLDAVIS_TRANSMITTERS": "1,3"})
+    client.on_connect(client, None, None, 0, None)
+    disc = [p for p in client.published if p[0].startswith("homeassistant/")]
+    assert {t.split("/")[2] for t, *_ in disc} == {"rtldavis_0", "rtldavis_2"}
+    assert all(qos == 1 and retain for _, _, qos, retain in disc)
+
+
+def test_discovery_resent_on_every_reconnect():
+    _pub, client = _publisher({"HA_DISCOVERY": "true"})
+    client.on_connect(client, None, None, 0, None)
+    first = len(client.published)
+    client.published.clear()
+    client.on_connect(client, None, None, 0, None)
+    assert len(client.published) == first
+
+
+def test_readings_do_not_publish_discovery():
     pub, client = _publisher({"HA_DISCOVERY": "true"})
     pub.publish_reading(READING)
-    first = [t for t in client.topics() if t.startswith("homeassistant/")]
-    assert first
-    client.published.clear()
-    pub.publish_reading(READING)
     assert not any(t.startswith("homeassistant/") for t in client.topics())
+
+
+def test_connect_cannot_publish_stale_offline_after_online():
+    """on_connect (network thread) must not overwrite a newer 'online'."""
+    pub, client = _publisher()
+    original_publish = client.publish
+    fired = []
+
+    def publish(topic, payload=None, qos=0, retain=False):
+        # Simulate the main thread going online while on_connect is mid-publish.
+        if topic == "rtldavis/availability" and not fired:
+            fired.append(1)
+            threading.Thread(target=pub.set_available, args=(True,)).start()
+            time.sleep(0.2)
+        return original_publish(topic, payload, qos, retain)
+
+    client.publish = publish
+    client.on_connect(client, None, None, 0, None)
+    time.sleep(0.3)
+    avail = [p for t, p, *_ in client.published if t == "rtldavis/availability"]
+    assert avail[-1] == "online"
 
 
 def test_stop_publishes_offline_then_disconnects():

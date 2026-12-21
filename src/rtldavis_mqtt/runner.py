@@ -94,13 +94,17 @@ class Runner:
                 if packet is None:
                     _LOGGER.debug("rtldavis: %s", line)
                     continue
-                reading = decode_packet(packet, self._cfg.rtldavis_station)
-                _LOGGER.debug(
-                    "Packet %s from transmitter %d",
-                    reading.fields["last_msg"],
-                    reading.transmitter_id,
-                )
-                self._publisher.publish_reading(reading)
+                try:
+                    reading = decode_packet(packet, self._cfg.rtldavis_station)
+                    _LOGGER.debug(
+                        "Packet %s from transmitter %d",
+                        reading.fields["last_msg"],
+                        reading.transmitter_id,
+                    )
+                    self._publisher.publish_reading(reading)
+                except Exception:
+                    _LOGGER.exception("Failed to handle packet line: %s", line)
+                    continue
                 self._set_online(True)
                 got_packet = True
                 last_packet = time.monotonic()

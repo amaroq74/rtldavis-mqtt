@@ -31,6 +31,8 @@ def _rain(b3: int, b4: int) -> tuple[float, float]:
     if b3 == 0xFF:
         return 0, 0
     ticks = ((b4 & 0x30) / 16.0) * 250.0 + b3
+    if ticks == 0:  # corrupt packet; avoid dividing by zero
+        return 0, 0
     if (b4 & 0x40) == 0:  # light rain
         return ticks, 720.0 / ticks
     return ticks / 16.0, 11520.0 / ticks  # strong rain

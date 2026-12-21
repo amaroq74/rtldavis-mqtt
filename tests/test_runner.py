@@ -189,3 +189,26 @@ def test_bad_config_exits_nonzero(monkeypatch, capsys):
     monkeypatch.setenv("MQTT_PORT", "abc")
     assert main([]) == 2
     assert "MQTT_PORT" in capsys.readouterr().err
+
+
+def test_bad_packet_is_logged_and_skipped(env, monkeypatch, tmp_path, caplog):
+    log = tmp_path / "bad.log"
+    log.write_text(PACKET + PACKET)
+    monkeypatch.setenv("FAKE_LOG", str(log))
+    pub = FakePublisher()
+    real = pub.publish_reading
+    calls = []
+
+    def flaky(reading):
+        calls.append(reading)
+        if len(calls) == 1:
+            raise ValueError("boom")
+        real(reading)
+
+    pub.publish_reading = flaky
+    runner = Runner(load_config(env), pub)
+    _, runner._sleep = _stop_after(runner, 1)
+    with caplog.at_level(logging.ERROR, logger="rtldavis_mqtt.runner"):
+        assert runner.run() == 0
+    assert len(pub.readings) == 1
+    assert any("boom" in (r.exc_text or "") or r.exc_info for r in caplog.records)
