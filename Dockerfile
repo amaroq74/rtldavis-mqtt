@@ -1,12 +1,20 @@
 # syntax=docker/dockerfile:1
 
 # --- rtldavis receiver (Go), built from the amaroq74 fork at a pinned commit ---
+# The fork has no go.mod; rtldavis/go.mod + go.sum (in this repo) make the build
+# use the fork's own protocol/crc/dsp packages and pin gortlsdr by checksum.
 FROM golang:1.27-trixie AS build-go
 ARG RTLDAVIS_REF=4d94c69f53d8abf33d51df4a1c11de8f77d39c12
 RUN apt-get update \
  && apt-get install -y --no-install-recommends librtlsdr-dev \
  && rm -rf /var/lib/apt/lists/*
-RUN GOBIN=/out go install github.com/amaroq74/rtldavis@${RTLDAVIS_REF}
+WORKDIR /src
+RUN git clone https://github.com/amaroq74/rtldavis.git . \
+ && git checkout "${RTLDAVIS_REF}" \
+ && rm -rf vendor .gitmodules
+COPY rtldavis/go.mod rtldavis/go.sum ./
+RUN go build -mod=readonly -trimpath -o /out/rtldavis . \
+ && go list -m all
 
 # --- Python wheel ---
 FROM python:3.14-slim-trixie AS build-py
