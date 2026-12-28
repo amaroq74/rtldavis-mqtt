@@ -17,14 +17,14 @@ RUN go build -mod=readonly -trimpath -o /out/rtldavis . \
  && go list -m all
 
 # --- Python wheel ---
-FROM python:3.14-slim-trixie AS build-py
+FROM python:3.15-slim-trixie AS build-py
 WORKDIR /src
 COPY pyproject.toml README.md LICENSE ./
 COPY src ./src
 RUN pip wheel --no-cache-dir --no-deps -w /wheels .
 
 # --- runtime ---
-FROM python:3.14-slim-trixie
+FROM python:3.15-slim-trixie
 LABEL org.opencontainers.image.source="https://github.com/amaroq74/rtldavis-mqtt" \
       org.opencontainers.image.description="Davis weather station (ISS) SDR receiver -> MQTT" \
       org.opencontainers.image.licenses="GPL-3.0-only"
