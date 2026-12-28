@@ -16,6 +16,8 @@ receiver), decodes its packets and publishes every field the ISS sends:
 A watchdog restarts the receiver if the dongle stops producing packets, and the
 container shuts down cleanly on `docker stop`.
 
+See the [project page](https://amaroq.com/ryan/rtldavis-mqtt/) for a write-up of how it works.
+
 ## Quick start
 
 ```yaml
