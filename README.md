@@ -1,8 +1,9 @@
 # rtldavis-mqtt
 
-Receive a Davis Instruments wireless weather station (Vantage Pro2 / Vue ISS) with a
-cheap RTL-SDR dongle and publish the readings to MQTT — packaged as a ready-to-run
-Docker image. No Davis console needed.
+Get a Davis Instruments wireless weather station (Vantage Pro2 or Vantage Vue) into
+Home Assistant over MQTT, using a cheap RTL-SDR dongle. It is a ready-to-run Docker
+image that receives the station's outdoor sensor suite (ISS) directly, so no Davis
+console, WeatherLink subscription or data logger is needed.
 
 It wraps [rtldavis](https://github.com/lheijst/rtldavis) (the frequency-hopping Davis
 receiver), decodes its packets and publishes every field the ISS sends:
